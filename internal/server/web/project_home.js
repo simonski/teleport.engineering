@@ -3,7 +3,7 @@ let homeSummary=null,homeUsage=null,homeScope='',homeDays=7,homeEpoch=0,usageEpo
 function resetHome(){homeEpoch++;usageEpoch++;homeSummary=null;homeUsage=null;homeScope='';homeDays=7;}
 function projectHomeHTML(){
   const scope=`${session.account.id}:${projectId}:${homeDays}`;if(scope!==homeScope){homeSummary=null;homeUsage=null;homeScope=scope;}
-  return `<section class="project-home"><header class="summary-heading"><div><h2>${escapeHTML(currentProject()?.name||'All projects')}</h2><p>Project overview</p></div><label class="compact">Period<select id="home-period">${[7,30,90].map(days=>`<option value="${days}" ${homeDays===days?'selected':''}>Last ${days} days</option>`).join('')}</select></label></header><div id="home-status" class="save-status" role="status">${homeSummary?'':'Loading summary…'}</div><button id="home-retry" class="secondary" hidden>Retry summary</button><div id="home-content">${projectHomeContent()}</div></section>`;
+  return `<section class="project-home"><header class="summary-heading"><div><h2>${escapeHTML(currentProject()?.name||'All projects')}</h2><p>${escapeHTML(PROJECT_SCENARIOS[currentProject()?.scenario]?.label||"Project overview")}</p></div>${projectId&&roleAllowsWrite(projectId)?'<button id="home-new-scenario" class="secondary">New scenario</button>':''}<label class="compact">Period<select id="home-period">${[7,30,90].map(days=>`<option value="${days}" ${homeDays===days?'selected':''}>Last ${days} days</option>`).join('')}</select></label></header><div id="home-status" class="save-status" role="status">${homeSummary?'':'Loading summary…'}</div><button id="home-retry" class="secondary" hidden>Retry summary</button><div id="home-content">${projectHomeContent()}</div></section>`;
 }
 function homeDonut(label,parts,centre,detail){
   const total=parts.reduce((sum,row)=>sum+row.count,0),length=2*Math.PI*46;let offset=0;
@@ -34,6 +34,7 @@ function bindHomeTickets(){byId('home-content')?.querySelectorAll('[data-ticket]
 async function mountHome(){
   if(view!=='Home')return;const epoch=++homeEpoch,actor=session.account.id,scope=projectId,days=homeDays,status=byId('home-status');
   on('home-period','change',event=>{homeDays=Number(event.target.value);render();});on('home-retry','click',()=>mountHome());
+  on('home-new-scenario','click',()=>newTicketForm('goal',PROJECT_SCENARIOS[currentProject()?.scenario]?.goal));
   try{const [summary,usage]=await Promise.all([api('getHome',{projectId:scope,days}),api('getUsageSummary',{projectId:scope}).catch(()=>null)]);if(epoch!==homeEpoch||view!=='Home'||session?.account.id!==actor||projectId!==scope||homeDays!==days)return;
     homeSummary=summary;homeUsage=usage;const content=byId('home-content'),focus=document.activeElement?.dataset.ticket;content.innerHTML=projectHomeContent();bindHomeTickets();if(focus&&document.activeElement===document.body)content.querySelector(`[data-ticket="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});status.textContent=summary.historyStatus==='partial'?'Period history is partial; time and rates include recorded intervals only.':'';byId('home-retry').hidden=true;
   }catch(error){if(epoch===homeEpoch&&status?.isConnected&&session?.account.id===actor){status.textContent=error.message||'Summary unavailable';byId('home-retry').hidden=false;}}

@@ -27,6 +27,7 @@ type SaveWelcomeSetupInput struct {
 	ProjectName     string `json:"projectName"`
 	ProjectKey      string `json:"projectKey"`
 	ProjectRoot     string `json:"projectRoot,omitempty"`
+	ProjectScenario string `json:"projectScenario,omitempty"`
 	Repository      string `json:"repository"`
 	StorageRoot     string `json:"storageRoot"`
 	Harness         string `json:"harness"`
@@ -50,6 +51,7 @@ func welcomeSetup(st *model.State, a model.Account) model.WelcomeSetup {
 	if w.ProjectID != 0 && role(st, a, w.ProjectID) == "" {
 		w.ProjectID, w.Repository, w.StorageRoot = 0, "", ""
 		w.ProjectName, w.ProjectKey, w.ProjectRoot = "", "", ""
+		w.ProjectScenario = ""
 	}
 	return w
 }
@@ -103,6 +105,9 @@ func welcomeOperations(st *model.State, a model.Account, operation string, raw j
 		if w.Completed || in.ExpectedVersion != w.Version {
 			return nil, false, failure(409, "welcome_conflict", "Setup changed; reopen to load the current progress")
 		}
+		if !validProjectScenario(in.ProjectScenario) {
+			return nil, false, failure(422, "invalid_scenario", "Choose a supported project scenario")
+		}
 		if in.Step < 0 || in.Step > 5 || len(in.ProjectName) > 200 || len(in.ProjectKey) > 80 || len(in.ProjectRoot) > 4096 || len(in.Repository) > 4096 || len(in.StorageRoot) > 4096 || !contains([]string{"", "codex", "claude", "copilot"}, in.Harness) || !contains([]string{"questions", "all", "quiet"}, in.Attention) {
 			return nil, false, failure(422, "invalid_setup", "Choose supported setup values within the field limits")
 		}
@@ -122,6 +127,7 @@ func welcomeOperations(st *model.State, a model.Account, operation string, raw j
 		w.Version++
 		w.Step, w.ProjectID = in.Step, in.ProjectID
 		w.ProjectName, w.ProjectKey = in.ProjectName, in.ProjectKey
+		w.ProjectScenario = in.ProjectScenario
 		if in.ProjectRoot != "" {
 			w.ProjectRoot = in.ProjectRoot
 		}
@@ -142,7 +148,7 @@ func welcomeOperations(st *model.State, a model.Account, operation string, raw j
 			return nil, false, failure(409, "welcome_conflict", "Select a project and review the current setup before completion")
 		}
 		if w.ProjectID == 0 {
-			input, _ := json.Marshal(CreateProjectInput{Name: w.ProjectName, Key: w.ProjectKey, Root: w.ProjectRoot, RequestID: "welcome-project-" + w.ID})
+			input, _ := json.Marshal(CreateProjectInput{Name: w.ProjectName, Key: w.ProjectKey, Root: w.ProjectRoot, Scenario: w.ProjectScenario, RequestID: "welcome-project-" + w.ID})
 			result, _, err := projectOperations(st, a, "createProject", input)
 			if err != nil {
 				return nil, false, err
@@ -153,6 +159,7 @@ func welcomeOperations(st *model.State, a model.Account, operation string, raw j
 		if err := require(st, a, w.ProjectID, "Viewer"); err != nil {
 			return nil, false, err
 		}
+		w.ProjectScenario = st.Projects[w.ProjectID].Scenario
 		w.Repository, w.StorageRoot = "", ""
 		w.Completed = true
 		w.Version++

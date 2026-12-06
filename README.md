@@ -82,6 +82,8 @@ After `tp init`, start the server and sign in, then run `tp setup` to create the
 
 Capture freeform text with `tp import -project Teleport notes.txt` or `tp import -project Teleport` and paste multiple lines, finishing with Ctrl-D. Piped input and `tp import -` work too. Capture creates one Idea in the required named project and preserves up to 20,000 UTF-8 bytes without truncation. `-title` overrides the derived title; `-request-id` reuses the identity printed on stderr for an uncertain retry; `-json` emits the full Idea on stdout. Classification and goal creation follow separately and no agent is started by capture.
 
+In **New project** or Welcome setup, choose a starting scenario for a blank project or an existing codebase. In the project Home, use **New scenario** to draft a Goal for a feature, refactor, technology or platform migration, or security review. Review and edit the suggested scope and success criteria before creating the Goal. Work through the project backlog and attention inbox, and open the harness when needed and permitted. The security review brief requests dated advisory and remediation evidence. Scans and execution require separate action.
+
 Choose **Graph → 2D Map** for the card-and-curve view, or **3D** for the spatial viewer. **Workflows → Map** uses the same visual treatment for phase routes. **Settings → Visual style → Studio** enables the compact menu/table treatment; choose Top or Left under Navigation. The Paper and Instrument styles remain available.
 
 Deploy to the Linux host with:

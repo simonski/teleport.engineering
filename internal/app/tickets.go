@@ -34,6 +34,7 @@ type IDInput struct {
 	Limit  int    `json:"limit,omitempty"`
 }
 type CreateProjectInput struct {
+	Scenario    string `json:"scenario,omitempty"`
 	Description string `json:"description,omitempty"`
 	Root        string `json:"root,omitempty"`
 	Name        string `json:"name"`
@@ -41,6 +42,7 @@ type CreateProjectInput struct {
 	RequestID   string `json:"requestId"`
 }
 type CreateTicketInput struct {
+	Scenario    string `json:"scenario,omitempty"`
 	PhaseID     string `json:"phaseId,omitempty"`
 	ProjectID   int64  `json:"projectId"`
 	ParentID    int64  `json:"parentId,omitempty"`
@@ -305,6 +307,10 @@ func reconcile(st *model.State, parent int64, a model.Account) {
 	}
 }
 
+func validProjectScenario(scenario string) bool {
+	return contains([]string{"", "blank", "existing-feature", "existing-refactor"}, scenario)
+}
+
 func projectOperations(st *model.State, a model.Account, operation string, raw json.RawMessage) (any, bool, error) {
 	switch operation {
 	case "previewProjectRemoval":
@@ -317,6 +323,9 @@ func projectOperations(st *model.State, a model.Account, operation string, raw j
 			return nil, false, err
 		}
 		in.Name = strings.TrimSpace(in.Name)
+		if !validProjectScenario(in.Scenario) {
+			return nil, false, failure(422, "invalid_scenario", "Choose a supported project scenario")
+		}
 		in.Root = strings.TrimSpace(in.Root)
 		root := in.Root
 		if root == "" {
@@ -353,7 +362,7 @@ func projectOperations(st *model.State, a model.Account, operation string, raw j
 		}
 		st.NextProjectID++
 		p := model.Project{ID: st.NextProjectID, Version: 1, Key: in.Key, Name: in.Name, Creator: a.ID, Members: map[string]string{a.ID: "Maintainer"}, HumanWorkflow: "human@1", AgentWorkflow: "agent@1"}
-		p.Description, p.Root = in.Description, root
+		p.Description, p.Root, p.Scenario = in.Description, root, in.Scenario
 		goal := newTicket(st, p, a, "goal", "Unassigned", false, true)
 		epic := newTicket(st, p, a, "epic", "Unassigned", false, true)
 		epic.ParentID = goal.ID
@@ -405,6 +414,9 @@ func projectOperations(st *model.State, a model.Account, operation string, raw j
 		if !contains([]string{"goal", "epic", "task"}, in.Kind) {
 			return nil, false, failure(422, "invalid_kind", "Choose goal, epic or task")
 		}
+		if in.Scenario != "" && (in.Kind != "goal" || !contains([]string{"feature", "refactor", "technology-migration", "platform-migration", "security-review"}, in.Scenario)) {
+			return nil, false, failure(422, "invalid_scenario", "Choose a supported scenario for a Goal")
+		}
 		agent := true
 		if in.Agent != nil {
 			agent = *in.Agent
@@ -419,7 +431,7 @@ func projectOperations(st *model.State, a model.Account, operation string, raw j
 			return nil, false, failure(409, "workflow_mapping", "Select an exact Todo phase for this workflow")
 		}
 		t.Phase = initial.ID
-		t.Description, t.Criteria = in.Description, in.Criteria
+		t.Description, t.Criteria, t.Scenario = in.Description, in.Criteria, in.Scenario
 		if in.Priority != "" {
 			t.Priority = in.Priority
 		}

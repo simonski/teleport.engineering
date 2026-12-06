@@ -7,8 +7,8 @@ import (
 )
 
 const (
-	CLI    = "1.2.1"
-	Server = "1.2.2"
+	CLI    = "1.3.0"
+	Server = "1.3.0"
 
 	// Header advertises the server application version on every response.
 	Header = "X-Teleport-Version"

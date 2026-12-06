@@ -102,6 +102,7 @@ type State struct {
 }
 
 type Project struct {
+	Scenario           string             `json:"scenario,omitempty"`
 	PersonalOwner      string             `json:"personalOwner,omitempty"`
 	MaxAgents          *int               `json:"maxAgents,omitempty"`
 	AllowedHarnesses   *[]string          `json:"allowedHarnesses,omitempty"`
@@ -142,6 +143,7 @@ type Agreement struct {
 	BasisVersion         int64           `json:"basisVersion"`
 }
 type Ticket struct {
+	Scenario           string                      `json:"scenario,omitempty"`
 	ProposalAttention  bool                        `json:"proposalAttention,omitempty"`
 	Spellchecks        map[string]SpellcheckRecord `json:"spellchecks,omitempty"`
 	ReadyApproval      *ReadyApproval              `json:"readyApproval,omitempty"`

@@ -16,6 +16,10 @@ import (
 
 func TestWelcomeProgressIsPrivateVersionedAndStartsNothing(t *testing.T) {
 	svc, token, db := fixtureWithStore(t)
+	before, err := db.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
 	initial := call(t, svc, token, "getWelcomeSetup", struct{}{}).(app.WelcomeSetupResult)
 	if initial.Setup.Version != 0 || initial.Setup.Completed || initial.CanBindRepository {
 		t.Fatal("invalid fresh setup", initial)
@@ -40,7 +44,7 @@ func TestWelcomeProgressIsPrivateVersionedAndStartsNothing(t *testing.T) {
 	in.Repository = ""
 	denied("completeWelcomeSetup", app.CompleteWelcomeSetupInput{ExpectedVersion: 1, Confirm: true}, "welcome_conflict")
 	st, err := db.Read(context.Background())
-	if err != nil || len(st.Projects) != 0 || len(st.Tickets) != 0 || st.Settings.Agents || st.Settings.ExecutionMode != "" {
+	if err != nil || len(st.Projects) != len(before.Projects) || len(st.Tickets) != len(before.Tickets) || st.Settings.Agents || st.Settings.ExecutionMode != "" {
 		t.Fatal("draft produced execution/domain effects", err)
 	}
 	second := "welcome-second-session"
@@ -66,6 +70,10 @@ func TestWelcomeProgressIsPrivateVersionedAndStartsNothing(t *testing.T) {
 func TestWelcomeCompletionRequiresCurrentBasisAndIsRetrySafe(t *testing.T) {
 	svc, token, db := fixtureWithStore(t)
 	p := call(t, svc, token, "createProject", app.CreateProjectInput{Name: "Welcome project", RequestID: "welcome-project"}).(model.Project)
+	before, err := db.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
 	in := app.SaveWelcomeSetupInput{Step: 5, ProjectID: p.ID, Repository: "/not/granted", StorageRoot: "/not/granted-worktrees", Harness: "codex", Attention: "questions"}
 	w := call(t, svc, token, "saveWelcomeSetup", in).(model.WelcomeSetup)
 	if w.Repository != "" || w.StorageRoot != "" {
@@ -78,7 +86,7 @@ func TestWelcomeCompletionRequiresCurrentBasisAndIsRetrySafe(t *testing.T) {
 		t.Fatal("completion retry mutated progress", done, replayed)
 	}
 	st, err := db.Read(context.Background())
-	if err != nil || len(st.Projects) != 1 || st.Settings.Agents || st.Projects[p.ID].Repository != nil {
+	if err != nil || len(st.Projects) != len(before.Projects) || st.Settings.Agents || st.Projects[p.ID].Repository != nil {
 		t.Fatal("completion created an implicit grant/start", err)
 	}
 }
@@ -104,10 +112,14 @@ func TestDefaultHarnessRemainsEditableAfterWelcome(t *testing.T) {
 
 func TestWelcomeCreatesOnlyAtFinalCompletionAndRechecksName(t *testing.T) {
 	svc, token, db := fixtureWithStore(t)
+	before, err := db.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
 	in := app.SaveWelcomeSetupInput{Step: 5, ProjectName: "Teleport", ProjectKey: "tele", Harness: "codex", Attention: "questions"}
 	w := call(t, svc, token, "saveWelcomeSetup", in).(model.WelcomeSetup)
 	st, _ := db.Read(context.Background())
-	if len(st.Projects) != 0 {
+	if len(st.Projects) != len(before.Projects) {
 		t.Fatal("draft published a project")
 	}
 	call(t, svc, token, "createProject", app.CreateProjectInput{Name: " TELEPORT ", Key: "taken", RequestID: "concurrent"})
@@ -116,7 +128,7 @@ func TestWelcomeCreatesOnlyAtFinalCompletionAndRechecksName(t *testing.T) {
 		t.Fatal("concurrent name collision not rejected", err)
 	}
 	st, _ = db.Read(context.Background())
-	if len(st.Projects) != 1 || st.WelcomeSetups["admin"].Completed {
+	if len(st.Projects) != len(before.Projects)+1 || st.WelcomeSetups["admin"].Completed {
 		t.Fatal("failed completion had partial effects")
 	}
 	in.ExpectedVersion, in.ProjectName, in.ProjectKey = w.Version, "New project", "newp"
@@ -124,7 +136,7 @@ func TestWelcomeCreatesOnlyAtFinalCompletionAndRechecksName(t *testing.T) {
 	done := call(t, svc, token, "completeWelcomeSetup", app.CompleteWelcomeSetupInput{ExpectedVersion: w.Version, Confirm: true}).(model.WelcomeSetup)
 	retried := call(t, svc, token, "completeWelcomeSetup", app.CompleteWelcomeSetupInput{ExpectedVersion: w.Version, Confirm: true}).(model.WelcomeSetup)
 	st, _ = db.Read(context.Background())
-	if done != retried || !done.Completed || len(st.Projects) != 2 || st.Projects[done.ProjectID].Repository != nil {
+	if done != retried || !done.Completed || len(st.Projects) != len(before.Projects)+2 || st.Projects[done.ProjectID].Repository != nil {
 		t.Fatal("final creation was not atomic/retry-safe", done, retried)
 	}
 }

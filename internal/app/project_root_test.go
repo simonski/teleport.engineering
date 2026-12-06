@@ -63,10 +63,32 @@ func TestProjectRootCreationAndInternalWorktreeStorage(t *testing.T) {
 }
 func TestWelcomeProjectRootIsSavedWithoutGrant(t *testing.T) {
 	svc, token := fixture(t)
-	draft := call(t, svc, token, "saveWelcomeSetup", app.SaveWelcomeSetupInput{Step: 5, ProjectName: "Welcome root", ProjectKey: "welroot", ProjectRoot: "~/code/welcome", Attention: "quiet"}).(model.WelcomeSetup)
+	draft := call(t, svc, token, "saveWelcomeSetup", app.SaveWelcomeSetupInput{Step: 5, ProjectName: "Welcome root", ProjectKey: "welroot", ProjectRoot: "~/code/welcome", ProjectScenario: "existing-refactor", Attention: "quiet"}).(model.WelcomeSetup)
+	resumed := call(t, svc, token, "getWelcomeSetup", map[string]any{}).(app.WelcomeSetupResult)
+	if resumed.Setup.ProjectScenario != "existing-refactor" {
+		t.Fatal("scenario was lost when resuming the wizard")
+	}
 	done := call(t, svc, token, "completeWelcomeSetup", app.CompleteWelcomeSetupInput{ExpectedVersion: draft.Version, Confirm: true}).(model.WelcomeSetup)
-	projects := call(t, svc, token, "listProjects", app.ListInput{}).(app.Page[model.Project])
+	projects := call(t, svc, token, "listProjects", app.ListInput{Query: "Welcome root"}).(app.Page[model.Project])
 	if len(projects.Items) != 1 || projects.Items[0].Root != "~/code/welcome" || projects.Items[0].Repository != nil || done.ProjectRoot != "~/code/welcome" {
 		t.Fatal("welcome root or grant incorrect", done, projects)
+	}
+	if projects.Items[0].Scenario != "existing-refactor" {
+		t.Fatal("the completed project lost its starting scenario")
+	}
+	for _, scenario := range []string{"technology-migration", "security-review"} {
+		input := app.CreateTicketInput{ProjectID: done.ProjectID, Kind: "goal", Scenario: scenario, Title: scenario, Description: "Edited scope", Criteria: "Reviewed evidence", RequestID: scenario}
+		goal := call(t, svc, token, "createTicket", input).(model.Ticket)
+		retry := call(t, svc, token, "createTicket", input).(model.Ticket)
+		if goal.Scenario != scenario || goal.Status != "Todo" || goal.Description != input.Description || retry.ID != goal.ID {
+			t.Fatal("scenario goal did not preserve the editable brief or retry identity", goal)
+		}
+	}
+	raw, err := json.Marshal(app.CreateTicketInput{ProjectID: done.ProjectID, Kind: "task", Scenario: "security-review", Title: "Invalid task", RequestID: "invalid-scenario"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Call(context.Background(), token, "createTicket", raw); app.ErrorResponse(err).Code != "invalid_scenario" {
+		t.Fatal("work scenarios must belong to Goals", err)
 	}
 }
