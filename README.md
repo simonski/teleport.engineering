@@ -7,6 +7,7 @@ make build
 make db-up
 ./bin/tp init
 ./bin/tp serve
+tailscale serve --service=svc:teleport --https=443 http://127.0.0.1:16000
 ```
 
 Open http://localhost:16000 and sign in with the initial local account `admin` / `password`. Initialization starts no listener or agent.
