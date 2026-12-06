@@ -11,8 +11,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
+	"github.com/jackc/pgx/v5/stdlib"
 	"teleport/internal/model"
 )
 
@@ -32,11 +34,16 @@ func Open(location string, initialize bool) (*Store, error) {
 		return nil, errors.New("configure a PostgreSQL database URL with TELEPORT_DB or -db-config; run make db-up for local setup")
 	}
 	s := &Store{}
-	db, err := sql.Open("pgx", location)
+	config, err := pgx.ParseConfig(location)
 	if err != nil {
-		s.Close()
 		return nil, errors.New("invalid PostgreSQL connection configuration")
 	}
+	// Keep the installation lock on the same connection when PostgreSQL can
+	// cancel the query cleanly. Break an unresponsive connection after a grace period.
+	config.BuildContextWatcherHandler = func(conn *pgconn.PgConn) ctxwatch.Handler {
+		return &pgconn.CancelRequestContextWatcherHandler{Conn: conn, DeadlineDelay: 2 * time.Second}
+	}
+	db := stdlib.OpenDB(*config)
 	s.db = db
 	{
 		db.SetMaxOpenConns(4)
@@ -92,12 +99,18 @@ func (s *Store) Close() error {
 	return err
 }
 func (s *Store) Ready(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return s.connection.PingContext(ctx)
 }
 
 func (s *Store) Read(ctx context.Context) (*model.State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var body string
 	query := s.db.QueryRowContext
 	if s.connection != nil {
@@ -127,6 +140,9 @@ func decode(body string) (*model.State, error) {
 func (s *Store) Update(ctx context.Context, fn func(*model.State) (bool, error)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	begin := s.db.BeginTx
 	if s.connection != nil {
 		begin = s.connection.BeginTx

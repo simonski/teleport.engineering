@@ -5,12 +5,59 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"time"
 
 	"teleport/internal/app"
 	"teleport/internal/model"
 	"teleport/internal/store"
 	"teleport/internal/teststore"
 )
+
+func TestCanceledQueryRetainsPostgresOwnership(t *testing.T) {
+	location := teststore.Location(t)
+	db, err := store.Open(location, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	if _, err := app.Initialize(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	aborted, abort := context.WithCancel(ctx)
+	abort()
+	if _, err := db.Read(aborted); !errors.Is(err, context.Canceled) {
+		t.Fatalf("already canceled read: %v", err)
+	}
+	admin, err := sql.Open("pgx", location)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	tx, err := admin.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "LOCK TABLE teleport_state IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	request, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
+	defer cancel()
+	if _, err := db.Read(request); err == nil || request.Err() != context.DeadlineExceeded {
+		t.Fatalf("expected a canceled blocked read, got %v", err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Read(ctx); err != nil {
+		t.Fatalf("canceled query broke the owning connection: %v", err)
+	}
+	if second, err := store.Open(location, false); err == nil {
+		second.Close()
+		t.Fatal("canceled query released the installation lock")
+	}
+}
 
 func TestOwnershipRollbackAndReopen(t *testing.T) {
 	location := teststore.Location(t)

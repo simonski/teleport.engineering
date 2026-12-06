@@ -47,6 +47,10 @@ async function probeConnection(){
   try{
     const response=await fetch('/healthz',{cache:'no-store',signal:controller.signal});
     if(!response.ok||(await response.json()).status!=='ok')throw new Error('Server unavailable');
+    if(connectionInterrupted){
+      const session=await fetch('/api/tools/getSession',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:controller.signal});
+      if(!session.ok&&session.status!==401&&session.status!==403)throw new Error('Session service unavailable');
+    }
     restoreConnection();
   }catch{showConnectionInterrupted();}
   finally{clearTimeout(timeout);connectionProbeBusy=false;}

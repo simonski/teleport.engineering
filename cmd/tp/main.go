@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -399,8 +400,10 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		stopCtx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-		defer cancel()
+		signalCtx, stopSignals := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stopSignals()
+		stopCtx, cancel := context.WithCancelCause(signalCtx)
+		defer cancel(nil)
 		workerDone := make(chan struct{})
 		go func() {
 			defer close(workerDone)
@@ -412,6 +415,10 @@ func run(args []string) error {
 					return
 				case <-ticker.C:
 					if err := service.PumpLocal(stopCtx); err != nil && stopCtx.Err() == nil {
+						if errors.Is(err, sql.ErrConnDone) {
+							cancel(errors.New("lost the PostgreSQL installation lock; restart Teleport to recover"))
+							return
+						}
 						slog.Error("local runtime reconciliation failed", "error", err)
 					}
 					if err := service.PumpSpellchecks(stopCtx); err != nil && stopCtx.Err() == nil {
@@ -435,7 +442,11 @@ func run(args []string) error {
 		}
 		slog.Info("teleport listening", "address", *addr, "version", version.Server, "agents", mode)
 		err = serveUntilStopped(stopCtx, httpServer, listener)
-		cancel()
+		cause := context.Cause(stopCtx)
+		cancel(nil)
+		if cause != nil && !errors.Is(cause, context.Canceled) {
+			err = errors.Join(err, cause)
+		}
 		select {
 		case <-workerDone:
 		case <-time.After(3 * time.Second):
