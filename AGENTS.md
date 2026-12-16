@@ -25,7 +25,7 @@ Preserve the Goal → Epic → Task hierarchy. PostgreSQL is the only applicatio
 
 ## Build, Test, and Development Commands
 
-Go 1.27.3+, Python 3 and Make are required to build; Node.js is also required for browser-source development checks. Supported commands:
+Go 1.27.5+, Python 3 and Make are required to build. Node.js is also required for browser-source development checks. Supported commands:
 
 - `make build`: produce `bin/tp` with build version metadata.
 - `make build-debug`: retain native debug information in `bin/tp`.

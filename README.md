@@ -1,6 +1,6 @@
 # teleport
 
-A local workspace for human tickets and supervised agent workflows. Go 1.27.3+, Python 3 and Make are required to build; PostgreSQL 16+ server binaries are required for local setup and checks.
+A local workspace for human tickets and supervised agent workflows. Go 1.27.5+, Python 3 and Make are required to build. PostgreSQL 16+ server binaries are required for local setup and checks.
 
 ```sh
 make build
