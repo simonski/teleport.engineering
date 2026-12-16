@@ -34,7 +34,7 @@ func TestGoogleEnrollmentPoliciesAndAdministratorGrant(t *testing.T) {
 	if got := call(t, svc, "", "getAuthCapabilities", struct{}{}).(app.AuthCapabilities); !got.Google {
 		t.Fatal("anonymous sign-in capability was not published")
 	}
-	const email = "simon.gauld@gmail.com"
+	const email = "Simon.Gauld@gmail.com"
 	signIn := func(subject, email, outcome string, version int64) string {
 		t.Helper()
 		token, got, err := svc.GoogleSignIn(ctx, version, subject, email)

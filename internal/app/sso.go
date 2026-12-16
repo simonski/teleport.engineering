@@ -7,7 +7,6 @@ import (
 	"net/mail"
 	"net/url"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -245,7 +244,6 @@ func googleUsername(st *model.State, accountID, email string) string {
 	if at <= 0 {
 		return accountID
 	}
-	base := email[:at]
 	fold := cases.Fold()
 	used := make(map[string]bool, len(st.Accounts))
 	for id, account := range st.Accounts {
@@ -253,11 +251,7 @@ func googleUsername(st *model.State, accountID, email string) string {
 			used[fold.String(account.Username)] = true
 		}
 	}
-	name := base
-	for suffix := 2; used[fold.String(name)]; suffix++ {
-		name = base + "-" + strconv.Itoa(suffix)
-	}
-	return name
+	return availableUsername(email[:at], used, fold)
 }
 
 // GoogleSignIn accepts only claims obtained by the HTTP handler directly from

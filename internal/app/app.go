@@ -95,6 +95,7 @@ func InitializeWithOptions(ctx context.Context, db *store.Store, options Initial
 			return false, failure(409, "initial_password_mismatch", "Existing admin credentials differ; initialization never resets a password")
 		}
 		collections(st)
+		changed = normalizeUsernames(st) || changed
 		for _, account := range st.Accounts {
 			before := len(st.Projects)
 			ensurePersonalProject(st, account)
@@ -298,13 +299,12 @@ func (s *Service) login(ctx context.Context, raw json.RawMessage) (any, error) {
 	}
 	var result LoginResult
 	err := s.db.Update(ctx, func(st *model.State) (bool, error) {
-		a, ok := st.Accounts[input.Username]
+		a, ok := passwordAccount(st, input.Username)
 		hash := a.PasswordHash
-		hasPassword := hash != ""
-		if !ok || !hasPassword {
+		if !ok {
 			hash = st.Accounts["admin"].PasswordHash
 		}
-		if !passwordMatches(hash, input.Password) || !ok || !hasPassword || a.Suspended {
+		if !passwordMatches(hash, input.Password) || !ok || a.Suspended {
 			return false, failure(401, "invalid_credentials", "Invalid username or password")
 		}
 		collections(st)

@@ -67,7 +67,7 @@ func TestConfiguredHTTPSProxyOriginAndSecureCookies(t *testing.T) {
 		{"forwarded scheme ignored", "localhost", "https://localhost", "https", 403, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			r := httptest.NewRequest("POST", "http://"+test.host+"/api/tools/login", strings.NewReader(`{"username":"admin","password":"password"}`))
+			r := httptest.NewRequest("POST", "http://"+test.host+"/api/tools/login", strings.NewReader(`{"username":"AdMiN","password":"password"}`))
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("Origin", test.origin)
 			r.Header.Set("X-Forwarded-Proto", test.forwarded)

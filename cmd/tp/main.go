@@ -400,6 +400,10 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
+		if err := app.NormalizeStoredUsernames(ctx, db); err != nil {
+			listener.Close()
+			return fmt.Errorf("normalize stored usernames: %w", err)
+		}
 		signalCtx, stopSignals := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stopSignals()
 		stopCtx, cancel := context.WithCancelCause(signalCtx)
