@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	CLI    = "1.3.0"
+	CLI    = "1.3.1"
 	Server = "1.3.1"
 
 	// Header advertises the server application version on every response.

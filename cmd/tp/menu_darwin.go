@@ -149,11 +149,34 @@ func installMenu(ctx context.Context, home, executable, endpoint string, out io.
 			return fmt.Errorf("restart Teleport Menu: %w (%s)", err, strings.TrimSpace(string(output)))
 		}
 	}
-	if output, err := exec.CommandContext(ctx, "/bin/launchctl", "bootstrap", domain, plistPath).CombinedOutput(); err != nil {
-		return fmt.Errorf("Teleport Menu is installed at %s. Start it from a macOS GUI login session: %w (%s)", bundle, err, strings.TrimSpace(string(output)))
+	if err := bootstrapMenuAgent(ctx, func(ctx context.Context) ([]byte, error) {
+		return exec.CommandContext(ctx, "/bin/launchctl", "bootstrap", domain, plistPath).CombinedOutput()
+	}, 200*time.Millisecond); err != nil {
+		return fmt.Errorf("Teleport Menu is installed at %s. Start it from a macOS GUI login session: %w", bundle, err)
 	}
 	fmt.Fprintln(out, "Teleport Menu installed. Select Sign In in the menu bar.")
 	return nil
+}
+
+func bootstrapMenuAgent(ctx context.Context, bootstrap func(context.Context) ([]byte, error), delay time.Duration) error {
+	for attempt := 0; ; attempt++ {
+		output, err := bootstrap(ctx)
+		if err == nil {
+			return nil
+		}
+		detail := strings.TrimSpace(string(output))
+		// launchd can briefly return EIO while releasing an unloaded job.
+		if attempt == 10 || !strings.Contains(detail, "Bootstrap failed: 5: Input/output error") {
+			return fmt.Errorf("%w (%s)", err, detail)
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return errors.Join(err, ctx.Err())
+		case <-timer.C:
+		}
+	}
 }
 
 func startMenu() error {
